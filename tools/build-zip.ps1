@@ -1,5 +1,7 @@
-# 웹스토어 업로드용 zip을 만든다.
+﻿# 웹스토어 업로드용 또는 Edge 로컬 설치용 zip을 만든다.
 # manifest.json이 참조하는 파일과, 그 HTML이 부르는 로컬 자원만 담는다.
+param([switch]$EdgeLocal)
+
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -60,7 +62,9 @@ if (Test-Path (Join-Path $root "LICENSE")) { [void]$files.Add("LICENSE") }
 $missing = @($files | Where-Object { -not (Test-Path (Join-Path $root ($_ -replace '/', [IO.Path]::DirectorySeparatorChar))) })
 if ($missing.Count -gt 0) { Write-Error "참조된 파일이 없습니다: $($missing -join ', ')" }
 
-$zipPath = Join-Path $root "$(Split-Path -Leaf $root)-$($manifest.version).zip"
+$name = Split-Path -Leaf $root
+if ($EdgeLocal) { $name += "-edge" }
+$zipPath = Join-Path $root "$name-$($manifest.version).zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
 # Compress-Archive는 PowerShell 판마다 경로 구분자 처리가 달라서
@@ -69,7 +73,7 @@ $archive = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
 try {
   foreach ($file in ($files | Sort-Object)) {
     $full = Join-Path $root ($file -replace '/', [IO.Path]::DirectorySeparatorChar)
-    if ($file -eq "manifest.json") {
+    if ($file -eq "manifest.json" -and -not $EdgeLocal) {
       # 개발자 모드 ID를 고정하는 "key"는 웹스토어가 받지 않으므로 업로드 zip에서 뺀다.
       $text = [IO.File]::ReadAllText($full, [Text.Encoding]::UTF8)
       $text = [regex]::Replace($text, '"key"\s*:\s*"[^"]*"\s*,\s*', '')

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""웹스토어 업로드용 zip을 만든다.
+"""웹스토어 업로드용 또는 Edge 로컬 설치용 zip을 만든다.
 
 manifest.json이 실제로 참조하는 파일과, 그 HTML이 부르는 로컬 스크립트·스타일만
 담는다. 테스트, README, 배너, 아이콘 원본 등 런타임에 쓰이지 않는 파일은 빠진다.
 
-사용법:  python tools/build_zip.py
-결과물:  저장소 최상위의 <저장소이름>-<버전>.zip
+사용법:  python tools/build_zip.py [--edge-local]
+결과물:  저장소 최상위의 <저장소이름>-<버전>.zip 또는 <저장소이름>-edge-<버전>.zip
 """
+import argparse
 import json
 import os
 import re
@@ -54,6 +55,10 @@ def html_assets(root, html_path):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="확장 프로그램 ZIP을 만듭니다.")
+    parser.add_argument("--edge-local", action="store_true", help="Edge 로컬 설치용 공개 키를 유지합니다.")
+    args = parser.parse_args()
+
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "manifest.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
@@ -78,6 +83,8 @@ def main():
         sys.exit(f"참조된 파일이 없습니다: {', '.join(missing)}")
 
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", os.path.basename(root))
+    if args.edge_local:
+        name += "-edge"
     target = os.path.join(root, f"{name}-{manifest['version']}.zip")
     # 같은 소스면 항상 같은 zip이 나오도록 타임스탬프를 고정한다.
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -85,7 +92,7 @@ def main():
             info = zipfile.ZipInfo(path, date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
-            if path == "manifest.json":
+            if path == "manifest.json" and not args.edge_local:
                 # 개발자 모드 ID를 고정하는 "key"는 웹스토어가 받지 않으므로 업로드 zip에서 뺀다.
                 store_manifest = {k: v for k, v in manifest.items() if k != "key"}
                 archive.writestr(info, (json.dumps(store_manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))

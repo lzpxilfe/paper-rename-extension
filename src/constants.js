@@ -1,7 +1,7 @@
 (function initConstants(global) {
   "use strict";
 
-  const APP_TITLE = "논문 PDF 인용식 파일명";
+  const APP_TITLE = "논문 PDF 인용식 파일명 (Microsoft Edge)";
   const SETTINGS_STORAGE_KEY = "paperRenameSettings";
   const DOWNLOAD_DIAGNOSTICS_STORAGE_KEY = "paperRenameDownloadDiagnostics";
   const DIAGNOSTICS_ENABLED_STORAGE_KEY = "paperRenameDiagnosticsEnabled";
