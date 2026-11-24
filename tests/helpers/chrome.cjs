@@ -10,8 +10,17 @@ const registry = new Map();
 function createWorker(root, options = {}) {
   const data = structuredClone(options.data || {}), warnings = [], badges = [], external = [];
   const timers = new Set();
-  const area = { get(key, cb) { if (!options.hangStorage) cb(Object.fromEntries([].concat(key).map(k => [k, structuredClone(data[k])]))); },
-    set(values, cb) { Object.assign(data, structuredClone(values)); cb?.(); }, remove(key) { for (const k of [].concat(key)) delete data[k]; } };
+  const area = { get(key, cb) {
+      if (options.hangStorage) return;
+      const snapshot = Object.fromEntries([].concat(key).map(k => [k, structuredClone(data[k])]));
+      if (options.asyncStorage) setTimeout(() => cb(snapshot), 10);
+      else cb(snapshot);
+    },
+    set(values, cb) {
+      const copy = structuredClone(values);
+      if (options.asyncStorage) setTimeout(() => { Object.assign(data, copy); cb?.(); }, 5);
+      else { Object.assign(data, copy); cb?.(); }
+    }, remove(key) { for (const k of [].concat(key)) delete data[k]; } };
   const chrome = {
     runtime: { id: options.id || 'random-unpacked-id', lastError: undefined, onInstalled: event(), onStartup: event(), onMessage: event(), onMessageExternal: event(), openOptionsPage() {},
       // 확장 간 메시지: 같은 테스트 안에서 만든 다른 워커(registry)에게만 전달된다.

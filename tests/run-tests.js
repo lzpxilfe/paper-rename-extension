@@ -2350,4 +2350,118 @@ test("same tab moved to an unrelated site: its downloads keep their own names", 
   }), true);
 });
 
+// ── 0.2.1: 다인 공저, 뷰어 재사용, JSON-LD @graph, 학위논문 BibTeX 정합성 ──
+
+test("many co-authors pass validation and abbreviate to et al. in Korean while exports keep all authors", () => {
+  const twelveAuthors = [
+    "장재원", "노지애", "김현중", "홍정수", "배영춘", "김동진",
+    "이민수", "박서연", "최우진", "정하늘", "강현우", "윤지후"
+  ];
+  const manyMeta = Object.assign({}, fullMeta, { authors: twelveAuthors });
+  assert.equal(background.hasContextMetadata({ metadata: manyMeta }), true);
+  assert.equal(citation.joinAuthors(twelveAuthors), "장재원 외 11명");
+  const rendered = filename.renderFilename(manyMeta, filename.safeSettings(), { filename: "paper.pdf" });
+  assert.ok(rendered.startsWith("장재원 외 11명, 2025,"));
+  // BibTeX / RIS 내보내기는 모든 저자를 보존해야 한다.
+  assert.ok(metadata.renderBibtex(manyMeta).includes("윤지후"));
+  assert.ok(metadata.renderRis(manyMeta).includes("AU  - 윤지후"));
+
+  const westernCoauthors = ["Christopher Alexander", "Elizabeth Montgomery", "Benjamin Franklin"];
+  assert.equal(background.hasContextMetadata({
+    metadata: { authors: westernCoauthors, titleMain: "Architectural Patterns" }
+  }), true);
+});
+
+test("Korean-foreign co-authorship preserves foreign authors while dropping same-person romanizations", () => {
+  assert.equal(citation.joinAuthors(["이차원", "Lee ChaWon"]), "이차원");
+  assert.equal(citation.joinAuthors(["김영희", "Younghee Kim"]), "김영희");
+  assert.equal(citation.joinAuthors(["홍길동", "Gil-dong Hong"]), "홍길동");
+  assert.equal(citation.joinAuthors(["김철수", "John Smith"]), "김철수·John Smith");
+  assert.equal(citation.joinAuthors(["정민수", "James Miller"]), "정민수·James Miller");
+});
+
+test("author cleanup preserves spaced Korean/foreign names and strips Korean affiliation from western authors", () => {
+  assert.deepEqual(metadata.splitAuthors("장 폴 사르트르"), ["장 폴 사르트르"]);
+  assert.deepEqual(metadata.splitAuthors("홍 길동"), ["홍 길동"]);
+  assert.deepEqual(metadata.splitAuthors("John Smith (서울대학교)"), ["John Smith"]);
+  assert.deepEqual(metadata.splitAuthors("홍길동 (서울대학교 국사학과)"), ["홍길동"]);
+});
+
+test("JSON-LD @graph skips WebSite and Organization nodes without crashing or stealing titleMain", () => {
+  const { parseHTML } = require("linkedom");
+  const webSiteFirst = `<html><head><script type="application/ld+json">${JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", "name": "RISS" },
+      { "@type": "Organization", "name": "한국문학회" },
+      { "@type": "ScholarlyArticle", "headline": "실제 논문 제목", "author": { "@type": "Person", "name": "홍길동" }, "datePublished": "2025" }
+    ]
+  })}</script></head><body></body></html>`;
+  const { document } = parseHTML(webSiteFirst);
+  const parsed = metadata.parseJsonLd(document);
+  assert.equal(parsed.titleMain, "실제 논문 제목");
+  assert.deepEqual(parsed.authors, ["홍길동"]);
+  assert.equal(parsed.year, "2025");
+});
+
+test("thesis pages with embedded BibTeX retain full degree label (석사학위논문/박사학위논문)", () => {
+  const { parseHTML } = require("linkedom");
+  const { document } = parseHTML(`<html><head><title>학위논문</title></head><body>
+    <section id="thesisInfoDiv"><h3 class="title">백제 토기 연구</h3>
+    <ul><li><span class="strong">저자</span> 홍길동</li>
+    <li><span class="strong">학위논문사항</span> 서울대학교 일반대학원, 국사학과, 국내석사, 2025</li></ul></section>
+    <textarea id="BibTex">@mastersthesis{hong2025, author={홍길동}, title={백제 토기 연구}, school={서울대학교}, year={2025}}</textarea>
+  </body></html>`);
+  const extracted = metadata.extractFromDocument(document, "https://www.riss.kr/search/detail/DetailView.do?control_no=1");
+  assert.equal(
+    filename.renderFilename(extracted, filename.safeSettings(), { filename: "a.pdf" }),
+    "홍길동, 2025, 『백제 토기 연구』, 서울대학교 석사학위논문.pdf"
+  );
+  assert.equal(
+    citation.renderFullCitation(extracted, filename.safeSettings()),
+    "홍길동, 2025, 『백제 토기 연구』, 서울대학교 석사학위논문"
+  );
+});
+
+test("parallel title stripping preserves equation equals signs while removing English parallel titles", () => {
+  assert.equal(metadata.splitTitle("P = NP 문제에 관한 고찰").titleMain, "P = NP 문제에 관한 고찰");
+  assert.equal(metadata.splitTitle("α = 0.05 유의수준에서의 검정").titleMain, "α = 0.05 유의수준에서의 검정");
+  assert.equal(
+    metadata.splitTitle("백제 토기 연구 = A Study on Baekje Pottery").titleMain,
+    "백제 토기 연구"
+  );
+  const copyPolluted = metadata.parseFixtureHtml(
+    `<html><head><title>논문 제목 예시</title><meta name="copyright" content="한국학술재단"></head><body>2025</body></html>`,
+    "https://www.dbpia.co.kr/journal/articleDetail?nodeId=1"
+  );
+  assert.deepEqual(copyPolluted.authors, []);
+});
+
+test("viewer popup can download multiple times from the same parent paper without leaking to unrelated fallback", () => {
+  background._state.reset();
+  const now = Date.now();
+  background.rememberContext({
+    metadata: Object.assign({}, fullMeta, { titleMain: "재시도 테스트 논문" }),
+    pageUrl: "https://www.riss.kr/search/detail/DetailView.do?control_no=A1",
+    downloadUrl: "",
+    capturedAt: now - 2000
+  }, { tab: { id: 40 }, frameId: 0 });
+  background.handleTabRelation({ id: 41, openerTabId: 40 });
+
+  const first = background.chooseContextEntry({
+    tabId: 41, url: "https://www.dbpia.co.kr/pdf/download.do?nodeId=N1", filename: "N1.pdf"
+  }, now);
+  const second = background.chooseContextEntry({
+    tabId: 41, url: "https://www.dbpia.co.kr/pdf/download.do?nodeId=N1_appendix", filename: "N1_appendix.hwp"
+  }, now + 1000);
+  assert.ok(first && first.context.metadata.titleMain === "재시도 테스트 논문");
+  assert.ok(second && second.context.metadata.titleMain === "재시도 테스트 논문");
+
+  // 이미 소비된 컨텍스트는 탭·ID·URL 근거가 전혀 없는 다른 탭의 저신뢰 시간 폴백에는 다시 쓰이지 않는다.
+  const unrelatedViewer = background.chooseContextEntry({
+    tabId: 99, url: "https://viewer.example.test/download", filename: "other.pdf"
+  }, now + 1500);
+  assert.equal(unrelatedViewer, null);
+});
+
 module.exports = Promise.all(pendingTests);

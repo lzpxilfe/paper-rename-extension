@@ -116,3 +116,45 @@ test('iframe popup metadata survives download consumption and worker restart, bu
   restarted.chrome.tabs.onUpdated.listeners.forEach(fn => fn(22, { status: 'loading', url: 'https://opaque.any-school.edu/other' }, { id: 22 }));
   assert.equal(restarted.message({ type: 'paper-rename-get-tab-page-info', tabId: 22 }).success, false);
 });
+
+test('async storage hydration does not clobber existing tab contexts and lineage on worker wake-up', async t => {
+  const initialData = {
+    paperRenameRecentContexts: [{
+      tabId: 10, frameId: 0,
+      context: {
+        scholarly: true,
+        metadata: { authors: ['김기존'], year: '2024', titleMain: '기존 탭의 논문', source: 'RISS' },
+        pageUrl: 'https://www.riss.kr/search/detail/DetailView.do?control_no=OLD1',
+        downloadUrl: '',
+        capturedAt: Date.now() - 5000
+      }
+    }],
+    paperRenamePageContexts: [],
+    paperRenameTabGraph: { parents: { '11': { parent: 10, at: Date.now() - 4000 } }, tops: {}, navigations: [] }
+  };
+  const worker = createWorker(root, { data: initialData, asyncStorage: true });
+  t.after(() => worker.dispose());
+
+  // 비동기 restoreContexts()가 끝나기 전에 새 탭(22)의 컨텍스트 메시지가 도착해 워커를 깨운 상황
+  seed(worker, { scholarly: true, pageUrl: 'https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?artiId=NEW2', downloadUrl: '' }, 0);
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(worker.data.paperRenameRecentContexts.length, 2, '기존 탭과 새 탭 컨텍스트가 모두 보존되어야 한다');
+  assert.equal(worker.data.paperRenameTabGraph.parents['11'].parent, 10, '기존 탭 계보가 덮어써지지 않아야 한다');
+});
+
+test('non-scholarly pages never start the soft-navigation polling interval', () => {
+  const { document, window } = parseHTML('<html><head><title>일반 포털</title></head><body>안녕하세요</body></html>');
+  let intervals = 0;
+  const ctx = vm.createContext({
+    document, window, top: null, location: new URL('https://www.example.com/'), URL, TextEncoder, console,
+    setTimeout() {}, clearTimeout() {}, setInterval() { intervals += 1; return 1; }, clearInterval() {},
+    chrome: { runtime: { id: 'test-id', sendMessage() {}, onMessage: { addListener() {} } } }
+  });
+  ctx.window = ctx;
+  ctx.top = ctx;
+  for (const file of require('../manifest.json').content_scripts[0].js) {
+    vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), ctx, { filename: file });
+  }
+  assert.equal(intervals, 0);
+});

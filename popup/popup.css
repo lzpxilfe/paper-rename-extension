@@ -136,6 +136,11 @@ h2 {
   font-weight: 700;
 }
 
+body.disabled-state .preview-panel,
+body.disabled-state #settings-tab {
+  opacity: 0.7;
+}
+
 .preview-panel {
   display: grid;
   gap: 4px;

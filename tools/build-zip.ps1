@@ -1,4 +1,4 @@
-# 웹스토어 업로드용 zip을 만든다.
+﻿# 웹스토어 업로드용 zip을 만든다.
 # manifest.json이 참조하는 파일과, 그 HTML이 부르는 로컬 자원만 담는다.
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -64,21 +64,25 @@ $zipPath = Join-Path $root "$(Split-Path -Leaf $root)-$($manifest.version).zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 
 # Compress-Archive는 PowerShell 판마다 경로 구분자 처리가 달라서
-# .NET ZipArchive로 직접 쓴다.
+# .NET ZipArchive로 직접 쓰며, 재현 가능한 빌드를 위해 타임스탬프를 고정한다.
+$fixedTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
 $archive = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
 try {
   foreach ($file in ($files | Sort-Object)) {
     $full = Join-Path $root ($file -replace '/', [IO.Path]::DirectorySeparatorChar)
+    $entry = $archive.CreateEntry($file, [System.IO.Compression.CompressionLevel]::Optimal)
+    $entry.LastWriteTime = $fixedTime
     if ($file -eq "manifest.json") {
       # 개발자 모드 ID를 고정하는 "key"는 웹스토어가 받지 않으므로 업로드 zip에서 뺀다.
       $text = [IO.File]::ReadAllText($full, [Text.Encoding]::UTF8)
       $text = [regex]::Replace($text, '"key"\s*:\s*"[^"]*"\s*,\s*', '')
-      $entry = $archive.CreateEntry($file)
       $writer = New-Object IO.StreamWriter($entry.Open(), (New-Object Text.UTF8Encoding($false)))
       try { $writer.Write($text) } finally { $writer.Dispose() }
       continue
     }
-    [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $full, $file)
+    $bytes = [IO.File]::ReadAllBytes($full)
+    $stream = $entry.Open()
+    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   }
 } finally {
   $archive.Dispose()

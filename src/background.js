@@ -28,6 +28,11 @@ const NAVIGATION_TTL_MS = 2 * 60 * 1000;
 const MAX_NAVIGATIONS = 60;
 let recentDiagnostics = [];
 let diagnosticsEnabled = false;
+let contextsRestored = false;
+let restoreInFlight = false;
+let restoreCallbacks = [];
+let needsPersistAfterRestore = false;
+let forgottenTabsDuringRestore = new Set();
 const RECENT_CONTEXTS_STORAGE_KEY = "paperRenameRecentContexts";
 const PAGE_CONTEXTS_STORAGE_KEY = "paperRenamePageContexts";
 const TAB_GRAPH_STORAGE_KEY = "paperRenameTabGraph";
@@ -146,11 +151,21 @@ function hasContextMetadata(context) {
     return false;
   }
 
-  const totalAuthorLength = authors.reduce((sum, name) => sum + String(name || "").length, 0);
-  if (totalAuthorLength > 40) {
+  // 다인 공저(이공·의학계)나 영문 풀네임 공저를 거부하지 않되,
+  // 단일 항목에 기관명 문단이 통째로 들어온 오염 데이터는 차단한다.
+  if (authors.length > 80) {
     return false;
   }
-  if (authors.some((name) => String(name || "").length > 20)) {
+  const hasPollutedAuthorItem = authors.some((name) => {
+    const text = String(name || "").trim();
+    const maxItemLen = /[\uac00-\ud7a3]/.test(text) ? 25 : 50;
+    return text.length > maxItemLen;
+  });
+  if (hasPollutedAuthorItem) {
+    return false;
+  }
+  const totalAuthorLength = authors.reduce((sum, name) => sum + String(name || "").length, 0);
+  if (totalAuthorLength > 800) {
     return false;
   }
 
@@ -188,7 +203,7 @@ function pruneTabGraph(now) {
   tabTops = keep(tabTops);
 }
 
-function persistContexts() {
+function writeContextsToStorage() {
   const area = contextArea();
   if (!area) {
     return;
@@ -200,6 +215,21 @@ function persistContexts() {
   }, () => {
     consumeLastError();
   });
+}
+
+function persistContexts() {
+  const area = contextArea();
+  if (!area) {
+    return;
+  }
+  // 서비스 워커가 막 깨어나 비동기 복원(restoreContexts)이 끝나기 전에 빈 메모리 상태로
+  // 덮어쓰면 기존 탭들의 서지 컨텍스트와 탭 계보가 유실된다. 복원 완료 뒤에 병합 저장한다.
+  if (!contextsRestored && typeof area.get === "function") {
+    needsPersistAfterRestore = true;
+    restoreContexts();
+    return;
+  }
+  writeContextsToStorage();
 }
 
 function persistDiagnostics() {
@@ -243,13 +273,29 @@ function setDiagnosticsEnabled(enabled, callback) {
   });
 }
 
+function applyTabRemovalToState(tabId) {
+  delete tabTops[String(tabId)];
+  delete tabParents[String(tabId)];
+  const hasLiveChild = Object.values(tabParents).some(link => link && link.parent === tabId);
+  if (!hasLiveChild) {
+    pendingContexts = pendingContexts.filter((entry) => !entry || entry.tabId !== tabId);
+  }
+  pageContexts = pageContexts.filter((entry) => !entry || entry.tabId !== tabId);
+}
+
 function restoreContexts(callback) {
   const done = typeof callback === "function" ? callback : () => {};
   const area = contextArea();
   if (!area || typeof area.get !== "function") {
+    contextsRestored = true;
     done();
     return;
   }
+  restoreCallbacks.push(done);
+  if (restoreInFlight) {
+    return;
+  }
+  restoreInFlight = true;
   area.get([RECENT_CONTEXTS_STORAGE_KEY, PAGE_CONTEXTS_STORAGE_KEY, TAB_GRAPH_STORAGE_KEY], (result) => {
     consumeLastError();
     const graph = result && result[TAB_GRAPH_STORAGE_KEY];
@@ -277,9 +323,20 @@ function restoreContexts(callback) {
     const storedPages = result && Array.isArray(result[PAGE_CONTEXTS_STORAGE_KEY]) ? result[PAGE_CONTEXTS_STORAGE_KEY] : [];
     pageContexts = Array.from(new Map(storedPages.concat(pageContexts).map(entry =>
       [`${entry.tabId}:${entry.frameId}`, entry])).values()).slice(-constants.MAX_CONTEXTS);
+    if (forgottenTabsDuringRestore.size) {
+      forgottenTabsDuringRestore.forEach(applyTabRemovalToState);
+      forgottenTabsDuringRestore.clear();
+    }
     cleanupContexts(Date.now());
     pageContexts = pageContexts.filter(entry => entry.context && Date.now() - entry.context.capturedAt < constants.CONTEXT_TTL_MS);
-    done();
+    contextsRestored = true;
+    restoreInFlight = false;
+    if (needsPersistAfterRestore) {
+      needsPersistAfterRestore = false;
+      writeContextsToStorage();
+    }
+    const callbacks = restoreCallbacks.splice(0);
+    callbacks.forEach(fn => fn());
   });
 }
 
@@ -969,7 +1026,7 @@ function contextScore(entry, downloadItem, now, focusInfo) {
   }
 
   if (weakEvidenceAllowed) {
-    if (freshContext) {
+    if (freshContext && !entry.consumedAt) {
       score += 3;
     } else if (age >= 0 && age < constants.CONTEXT_TTL_MS) {
       score += 1;
@@ -1029,7 +1086,7 @@ function selectContextMatch(downloadItem, nowValue, focusInfo) {
   }
   if ((!best || best.score < 4) && candidates.length === 1) {
     const only = candidates[0];
-    if (isFreshContextEntry(only, now) && only.context.metadata && only.context.metadata.titleMain &&
+    if (!only.consumedAt && isFreshContextEntry(only, now) && only.context.metadata && only.context.metadata.titleMain &&
         isActiveTabEntry(only, focusInfo)) {
       best = { entry: only, score: best ? best.score : 0, reason: "single-fresh-context" };
     }
@@ -1038,7 +1095,7 @@ function selectContextMatch(downloadItem, nowValue, focusInfo) {
     const recent = candidates
       .filter((entry) => {
         const title = entry && entry.context && entry.context.metadata && entry.context.metadata.titleMain;
-        return isFreshContextEntry(entry, now) && title &&
+        return !entry.consumedAt && isFreshContextEntry(entry, now) && title &&
           isActiveTabEntry(entry, focusInfo) &&
           (!metadataModule || typeof metadataModule.isUsableTitle !== "function" ||
             metadataModule.isUsableTitle(title));
@@ -1074,7 +1131,9 @@ function chooseContextEntry(downloadItem, nowValue, focusInfo) {
     itemId: match.itemId,
     contextId: match.contextId
   };
-  pendingContexts = pendingContexts.filter((entry) => entry !== bestEntry);
+  // 원문 뷰어 팝업에서 재시도·부록 연속 다운로드를 지원하기 위해 컨텍스트를 즉시 삭제하지 않고
+  // 소비 시각만 남긴다(탭 종료·페이지 이동·TTL 만료 시 정리되며, 저신뢰 시간 폴백 재사용만 막는다).
+  bestEntry.consumedAt = Number(nowValue) || Date.now();
   persistContexts();
   return bestEntry;
 }
@@ -1269,20 +1328,13 @@ function forgetTabContexts(tabId) {
   if (!Number.isInteger(tabId) || tabId < 0) {
     return;
   }
-  delete tabTops[String(tabId)];
-  delete tabParents[String(tabId)];
+  if (!contextsRestored && restoreInFlight) {
+    forgottenTabsDuringRestore.add(tabId);
+  }
   // 이 탭이 연 뷰어 탭이 아직 열려 있으면, 그 탭의 다운로드를 위해 정보를 남겨 둔다
   // (TTL이 지나면 저절로 정리된다).
-  const hasLiveChild = Object.values(tabParents).some(link => link && link.parent === tabId);
-  const before = pendingContexts.length;
-  const pagesBefore = pageContexts.length;
-  if (!hasLiveChild) {
-    pendingContexts = pendingContexts.filter((entry) => !entry || entry.tabId !== tabId);
-  }
-  pageContexts = pageContexts.filter((entry) => !entry || entry.tabId !== tabId);
-  if (pendingContexts.length !== before || pageContexts.length !== pagesBefore || true) {
-    persistContexts();
-  }
+  applyTabRemovalToState(tabId);
+  persistContexts();
 }
 
 function registerChromeListeners() {
@@ -1478,6 +1530,11 @@ if (typeof module !== "undefined" && module.exports) {
         recentNavigations = [];
         recentDiagnostics = [];
         diagnosticsEnabled = false;
+        contextsRestored = false;
+        restoreInFlight = false;
+        restoreCallbacks = [];
+        needsPersistAfterRestore = false;
+        forgottenTabsDuringRestore = new Set();
         settingsCache = filenameModule.safeSettings();
       },
       setDiagnosticsEnabled(enabled) {

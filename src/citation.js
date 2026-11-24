@@ -29,10 +29,78 @@
     return text ? [text] : [];
   }
 
+  const MAX_INLINE_AUTHORS = 5;
+
+  const CHOSEONG_INITIALS = [
+    /^[gkc]/i, /^[kg]/i, /^[nrl]/i, /^[dt]/i, /^[td]/i,
+    /^[rln]/i, /^m/i, /^[bpv]/i, /^[pb]/i, /^s/i,
+    /^s/i, /^[aeiouywlrh]/i, /^[jcz]/i, /^[jc]/i, /^[cj]/i,
+    /^[kc]/i, /^t/i, /^[pf]/i, /^[hw]/i
+  ];
+
+  const KOREAN_ROMAN_SURNAME = /^(?:kim|gim|kym|lee|yi|ri|rhee|park|pak|bak|choi|choe|jung|jeong|chung|joung|kang|gang|cho|jo|yoon|yun|you|jang|chang|lim|im|yim|rim|han|oh|o|seo|suh|shin|sin|kwon|gwon|kwun|hwang|whang|ahn|an|song|ryu|yoo|yu|ryoo|hong|jeon|jun|chun|go|ko|koh|moon|mun|yang|ryang|son|sohn|bae|pae|baek|paek|paik|heo|hur|huh|uh|nam|sim|shim|no|noh|roh|ha|kwak|gwak|sung|seong|cha|joo|ju|woo|wu|koo|gu|ku|min|na|ra|ji|jee|chi|eom|um|uhm|chae|won|cheon|bang|pang|kong|gong|hyun|hyeon|ham|hahm|byun|byeon|pyun|yeom|yum|yeo|yuh|chu|chuh|do|doh|so|soh|seok|suk|seon|sun|seol|sul|ma|gil|kil|yeon|yon|wi|wie|pyo|myung|myeong|ki|gi|ban|pan|wang|keum|geum|ok|ohk|yuk|yook|in|maeng|je|jegal|namgung|hwangbo|seonu|dokgo|sagong)$/i;
+
+  function matchesSyllableInitial(hangulChar, token) {
+    if (!hangulChar || !token) return false;
+    const code = hangulChar.charCodeAt(0);
+    if (code < 0xac00 || code > 0xd7a3) return false;
+    const choseong = Math.floor((code - 0xac00) / 588);
+    const pattern = CHOSEONG_INITIALS[choseong];
+    return Boolean(pattern && pattern.test(token));
+  }
+
+  // KCI 등 국내 DB가 동일 저자의 한글명과 로마자명을 함께 줄 때("이차원", "Lee ChaWon")만
+  // 로마자 중복을 걷어내고, 실제 외국인 공동저자("김철수", "John Smith")는 그대로 유지한다.
+  function isRomanizedDuplicate(koreanName, latinName) {
+    if (!koreanName || !latinName || !/^[A-Za-z\s.,'-]+$/.test(latinName)) {
+      return false;
+    }
+    const syllables = Array.from(String(koreanName).replace(/[^\uac00-\ud7a3]/g, ""));
+    if (syllables.length < 2 || syllables.length > 4) {
+      return false;
+    }
+    const words = String(latinName).replace(/[.,]/g, " ").trim().split(/\s+/).filter(Boolean);
+    if (words.length < 2) {
+      return false;
+    }
+    const subTokens = words
+      .flatMap((word) => word.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[-'\s]+/))
+      .filter(Boolean);
+
+    if (subTokens.length === syllables.length) {
+      const easternMatch = syllables.every((ch, idx) => matchesSyllableInitial(ch, subTokens[idx]));
+      const westernSyllables = syllables.slice(1).concat([syllables[0]]);
+      const westernMatch = westernSyllables.every((ch, idx) => matchesSyllableInitial(ch, subTokens[idx]));
+      if (easternMatch || westernMatch) {
+        return true;
+      }
+    }
+
+    const firstWord = words[0];
+    const lastWord = words[words.length - 1];
+    if (KOREAN_ROMAN_SURNAME.test(firstWord) &&
+        matchesSyllableInitial(syllables[0], firstWord) &&
+        matchesSyllableInitial(syllables[1], words[1])) {
+      return true;
+    }
+    if (KOREAN_ROMAN_SURNAME.test(lastWord) &&
+        matchesSyllableInitial(syllables[0], lastWord) &&
+        matchesSyllableInitial(syllables[1], firstWord)) {
+      return true;
+    }
+    return false;
+  }
+
   function joinAuthors(authors) {
     const values = asArray(authors);
-    const hasKorean = values.some((value) => /[\uac00-\ud7a3]/.test(value));
-    const preferred = hasKorean ? values.filter((value) => /[\uac00-\ud7a3]/.test(value)) : values;
+    const koreanAuthors = values.filter((value) => /[\uac00-\ud7a3]/.test(value));
+    const preferred = koreanAuthors.length
+      ? values.filter((value) => /[\uac00-\ud7a3]/.test(value) ||
+          !koreanAuthors.some((kor) => isRomanizedDuplicate(kor, value)))
+      : values;
+    if (preferred.length > MAX_INLINE_AUTHORS) {
+      return `${preferred[0]} 외 ${preferred.length - 1}명`;
+    }
     return preferred.join("\u00b7");
   }
 
@@ -123,6 +191,15 @@
     return "";
   }
 
+  function formatThesisDegree(value) {
+    const deg = normalizeSpaces(value);
+    if (!deg) return "";
+    if (/학위\s*논문/.test(deg)) return deg;
+    if (/박사/.test(deg)) return "박사학위논문";
+    if (/석사/.test(deg)) return "석사학위논문";
+    return deg;
+  }
+
   function fieldValue(field, meta, settings) {
     const source = meta || {};
     switch (field) {
@@ -140,7 +217,7 @@
         if (source.thesisInstitution) {
           const inst = source.thesisInstitution;
           const dept = source.thesisDept;
-          const deg = source.thesisDegree;
+          const deg = formatThesisDegree(source.thesisDegree);
           const mode = (settings && settings.thesisDeptMode) || "none";
           
           let formatted = inst;

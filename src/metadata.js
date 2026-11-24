@@ -45,8 +45,15 @@
       .replace(/\s+/g, " ")));
   }
 
+  // 대등제목("한글 제목 = English Parallel Title")만 분리하고 "P = NP", "α = 0.05" 같은 수식 등호는 보존한다.
+  function stripParallelTitle(value) {
+    const text = String(value || "");
+    const parallelMatch = text.match(/^(.*?)\s*=\s*(?:The\b|An?\b|[A-Z][a-z]{2,}|[A-Za-z]{2,}\s+[A-Za-z]{2,}).*$/);
+    return parallelMatch && parallelMatch[1].trim() ? parallelMatch[1] : text;
+  }
+
   function splitTitle(rawValue) {
-    let raw = fixTypography(String(rawValue || "").split("=")[0]);
+    let raw = fixTypography(stripParallelTitle(rawValue));
     raw = raw.replace(/\s*\|\s*.*$/g, "");
     raw = raw.replace(/^\[(?:논문|학위논문|국내학술논문|연구보고서|보고서|Short\s*Communication|Review|Article)\]\s*/i, "");
     const ranges = [];
@@ -178,8 +185,14 @@
     };
   }
 
+  const AUTHOR_AFFILIATION_PAREN = /\([^)]*(?:대학교?|대학원|학과|학부|전공|연구소|연구원|연구단|박물관|학회|센터|병원|교수|강사|박사|석사|과정|학예|국립|시립|도립)[^)]*\)/g;
+
+  function stripAuthorAffiliations(value) {
+    return removeNonKoreanParen(String(value || "").replace(AUTHOR_AFFILIATION_PAREN, " "));
+  }
+
   function splitAuthors(value) {
-    const robustText = removeNonKoreanParen(fixTypography(value))
+    const robustText = stripAuthorAffiliations(fixTypography(value))
       .replace(/\s+\d+$/g, "")
       .replace(/\s+\d+\s*\uba85/g, "")
       .replace(/\s*\/\s*/g, ";")
@@ -192,7 +205,7 @@
     if (robustPieces.length) {
       return uniqueValues(robustPieces);
     }
-    const text = removeNonKoreanParen(fixTypography(value))
+    const text = stripAuthorAffiliations(fixTypography(value))
       .replace(/\s+외\s+\d+\s*명/g, "")
       .replace(/\s*\/\s*/g, ";")
       .replace(/\s+and\s+/ig, ";")
@@ -206,19 +219,16 @@
   }
 
   function cleanAuthorName(value) {
-    let text = cleanValue(value)
+    let text = stripAuthorAffiliations(cleanValue(value))
       .replace(/\s+\d+$/g, "")
       .replace(/\s*\^\{\d+\}\s*$/g, "");
     if (/(?:Copyright|rights\s*reserved|KERIS|학술연구|대국민\s*서비스)/i.test(text)) {
       return "";
     }
-    // 공백으로 분리된 한국어 토큰(타케우치 칸타 등 외来 이름 한글표기)도 하나의 이름으로 유지한다.
-    const koreanSafe = text.match(/[\uac00-\ud7a3]{2,}(?:\s*[\u00b7\u318d]\s*[\uac00-\ud7a3]{2,})*(?:\s+[\uac00-\ud7a3]{2,}){0,2}/);
-    if (koreanSafe) {
-      text = koreanSafe[0];
-    }
-    const korean = text.match(/[가-힣]{2,}(?:\s*[·ㆍ]\s*[가-힣]{2,}|\s+[가-힣]{2,}){0,2}/);
-    if (korean) {
+    // 1음절 성·음절이 띄어쓰기된 인명("홍 길동", "장 폴 사르트르")과 다어절 한글 인명("타케우치 칸타")을 보존하면서
+    // 뒤에 붙은 로마자 병기·소속 번호("이차원 Lee ChaWon 1")는 걷어낸다.
+    const korean = text.match(/[가-힣]+(?:\s*[·ㆍ]\s*[가-힣]+|\s+[가-힣]+){0,3}/);
+    if (korean && korean[0].replace(/[^\uac00-\ud7a3]/g, "").length >= 2) {
       text = korean[0];
     }
     return cleanValue(text);
@@ -665,19 +675,58 @@
     return out;
   }
 
+  const NON_ARTICLE_LD_TYPES = /(?:^|\/)(?:WebSite|WebPageElement|Organization|CollegeOrUniversity|EducationalOrganization|Corporation|GovernmentOrganization|Person|BreadcrumbList|SearchAction|ImageObject|Periodical|PublicationIssue|PublicationVolume|SiteNavigationElement)$/i;
+  const ARTICLE_LD_TYPES = /(?:^|\/)(?:ScholarlyArticle|Thesis|Article|NewsArticle|Report|TechArticle|MedicalScholarlyArticle|Book|Chapter|CreativeWork)$/i;
+
+  function hasJsonLdFields(meta) {
+    return Boolean(meta && (
+      meta.titleMain ||
+      (Array.isArray(meta.authors) && meta.authors.length > 0) ||
+      meta.journalName ||
+      meta.year
+    ));
+  }
+
+  function jsonLdNodeTypes(obj) {
+    if (!obj || typeof obj !== "object") return [];
+    return [].concat(obj["@type"] || []).map((t) => String(t || "")).filter(Boolean);
+  }
+
+  function flattenJsonLdCandidates(node, output) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      node.forEach((item) => flattenJsonLdCandidates(item, output));
+      return;
+    }
+    if (Array.isArray(node["@graph"])) {
+      flattenJsonLdCandidates(node["@graph"], output);
+      return;
+    }
+    output.push(node);
+  }
+
   function extractFromJsonLdObject(obj) {
     if (!obj) return null;
-    if (Array.isArray(obj)) {
-      for (const item of obj) {
+    if (Array.isArray(obj) || (obj["@graph"] && Array.isArray(obj["@graph"]))) {
+      const candidates = [];
+      flattenJsonLdCandidates(obj, candidates);
+      const preferred = candidates.filter((item) => jsonLdNodeTypes(item).some((t) => ARTICLE_LD_TYPES.test(t)));
+      const fallback = candidates.filter((item) => {
+        const types = jsonLdNodeTypes(item);
+        return !preferred.includes(item) && (!types.length || !types.every((t) => NON_ARTICLE_LD_TYPES.test(t)));
+      });
+      for (const item of preferred.concat(fallback)) {
         const res = extractFromJsonLdObject(item);
-        if (res && (res.titleMain || res.authors.length || res.journalName)) {
+        if (hasJsonLdFields(res)) {
           return res;
         }
       }
       return null;
     }
-    if (obj["@graph"] && Array.isArray(obj["@graph"])) {
-      return extractFromJsonLdObject(obj["@graph"]);
+
+    const types = jsonLdNodeTypes(obj);
+    if (types.length && types.every((t) => NON_ARTICLE_LD_TYPES.test(t)) && !types.some((t) => ARTICLE_LD_TYPES.test(t))) {
+      return null;
     }
 
     const out = {};
@@ -763,7 +812,7 @@
         if (!text) continue;
         const parsed = JSON.parse(text);
         const meta = extractFromJsonLdObject(parsed);
-        if (meta && (meta.titleMain || meta.authors.length || meta.journalName || meta.year)) {
+        if (hasJsonLdFields(meta)) {
           return meta;
         }
       } catch (_e) {
@@ -780,7 +829,7 @@
       try {
         const parsed = JSON.parse(match[1]);
         const meta = extractFromJsonLdObject(parsed);
-        if (meta && (meta.titleMain || meta.authors.length || meta.journalName || meta.year)) {
+        if (hasJsonLdFields(meta)) {
           return meta;
         }
       } catch (_e) {
@@ -845,8 +894,8 @@
       }
     }
 
-    // 일반 SEO 메타 태그 폴백 추가
-    const stdAuthor = metaContent(doc, ["meta[name='author']", "meta[name='copyright']", "meta[name='creator']"]);
+    // 일반 SEO 메타 태그 폴백 추가 (copyright는 기관명이 저자로 오인되므로 제외)
+    const stdAuthor = metaContent(doc, ["meta[name='author']", "meta[name='creator']"]);
     if (stdAuthor && (!out.authors || out.authors.length === 0)) {
       out.authors = splitAuthors(stdAuthor);
     }
@@ -908,6 +957,13 @@
         out.year = year;
       }
     }
+    const dcJournal = firstHtmlText(html, [
+      /<meta[^>]+(?:name|property)=["'](?:DC\.relation|dc\.relation)["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:DC\.relation|dc\.relation)["']/i
+    ]);
+    if (dcJournal && !out.journalName) {
+      out.journalName = removeNonKoreanParen(dcJournal);
+    }
 
     const ogTitle = firstHtmlText(html, [
       /<meta[^>]+(?:name|property)=["'](?:og:title|twitter:title)["'][^>]+content=["']([^"']+)["']/i,
@@ -948,10 +1004,10 @@
       }
     }
 
-    // 일반 SEO 메타 태그 폴백 추가 (HTML)
+    // 일반 SEO 메타 태그 폴백 추가 (HTML, copyright는 기관명이 저자로 오인되므로 제외)
     const stdAuthor = firstHtmlText(html, [
-      /<meta[^>]+(?:name|property)=["'](?:author|copyright|creator)["'][^>]+content=["']([^"']+)["']/i,
-      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:author|copyright|creator)["']/i
+      /<meta[^>]+(?:name|property)=["'](?:author|creator)["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:author|creator)["']/i
     ]);
     if (stdAuthor && (!out.authors || out.authors.length === 0)) {
       out.authors = splitAuthors(stdAuthor);
@@ -1796,7 +1852,7 @@
       next.issue = "";
     }
     if (next.journalName) {
-      next.journalName = next.journalName.split("=")[0].trim();
+      next.journalName = stripParallelTitle(next.journalName).trim();
       next.journalName = next.journalName.replace(/\s*\([A-Za-z0-9\s,.:&'-]+\)\s*$/g, "").trim();
     }
     if (isMetadataUiLabel(next.volume)) {
@@ -1820,12 +1876,20 @@
 
   function decodeHtml(value) {
     return String(value || "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, "\"")
-      .replace(/&#39;/g, "'");
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, "\"")
+      .replace(/&#39;|&apos;/gi, "'")
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : _;
+      })
+      .replace(/&#(\d+);/g, (_, dec) => {
+        const code = parseInt(dec, 10);
+        return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : _;
+      });
   }
 
   function collectFactsFromHtml(html) {
@@ -1850,16 +1914,24 @@
   }
 
   function titleFromHtml(html) {
+    const source = String(html || "");
     const patterns = [
-      /<[^>]+class=["'][^"']*(?:title|article-title|thesis__tit|articleTitle)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/i,
-      /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i,
-      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i,
-      /<title[^>]*>([\s\S]*?)<\/title>/i
+      /<[^>]+class=["'][^"']*(?:title|article-title|thesis__tit|articleTitle)[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi,
+      /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/gi,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["'][^>]*>/gi,
+      /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi,
+      /<title[^>]*>([\s\S]*?)<\/title>/gi
     ];
     for (const pattern of patterns) {
-      const match = html.match(pattern);
-      if (match) {
-        return stripTags(decodeHtml(match[1]));
+      let match;
+      while ((match = pattern.exec(source))) {
+        const candidate = stripTags(decodeHtml(match[1]))
+          .replace(/\s*[-:]\s*(한국학술지인용색인|Korea Citation Index|한국연구재단)\s*.*$/i, "")
+          .replace(/\s*-\s*(RISS|KCI|KISS|DBpia|eArticle|교보문고|스콜라|KoreaScience|ScienceON|KRM).*$/i, "")
+          .trim();
+        if (isUsableTitle(candidate)) {
+          return candidate;
+        }
       }
     }
     return "";
@@ -1889,7 +1961,13 @@
     const authorPattern = /<[^>]+class=["'][^"']*author[^"']*["'][^>]*>([\s\S]*?)<\/[^>]+>/gi;
     let authorMatch;
     while ((authorMatch = authorPattern.exec(String(html || "")))) {
-      authorBlocks.push(stripTags(decodeHtml(authorMatch[1])));
+      const rawAuthor = stripTags(decodeHtml(authorMatch[1]));
+      const slashParts = String(rawAuthor || "").split(/\s*\/\s*/);
+      if (slashParts.length > 1 && /[가-힣]/.test(slashParts[0]) && /^[A-Za-z\s.,'-]+$/.test(slashParts[1] || "")) {
+        authorBlocks.push(slashParts[0]);
+      } else {
+        authorBlocks.push(rawAuthor);
+      }
     }
     const authors = splitAuthors(authorBlocks.join(";"));
     if (authors.length) {

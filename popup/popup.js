@@ -45,8 +45,26 @@
   let currentMetadata = sampleMetadata;
   let dragState = null;
   let dropIndex = null;
+  let statusTimer = null;
   const marker = document.createElement("span");
   marker.className = "insert-marker";
+
+  function detectPopupByteLimit() {
+    const cap = Number(constants && constants.MAX_FILENAME_BYTES) || 235;
+    try {
+      if (typeof navigator === "undefined") return 0;
+      const platform = String(
+        (navigator.userAgentData && navigator.userAgentData.platform) ||
+        navigator.platform ||
+        navigator.userAgent ||
+        ""
+      );
+      return /^win|windows/i.test(platform) ? 0 : cap;
+    } catch (_error) {
+      return 0;
+    }
+  }
+  const popupByteLimit = detectPopupByteLimit();
 
   const els = {};
   const PRESETS = {
@@ -240,7 +258,9 @@
   }
 
   function updatePreview() {
-    els.previewOutput.value = filename.renderFilename(currentMetadata, settings, { filename: "article.pdf" });
+    els.previewOutput.value = filename.renderFilename(currentMetadata, settings, { filename: "article.pdf" }, {
+      maxBytes: popupByteLimit
+    });
     updateCitation();
   }
 
@@ -312,6 +332,12 @@
           currentMetadata.authors = value.split(/[,;；]/).map((x) => x.trim()).filter(Boolean);
         } else {
           currentMetadata[key] = value;
+          // 학위논문 상태에서 발행기관이나 학술지/권호를 수동 편집하면 구조화된 학위 필드에 가려지지 않도록 해제한다.
+          if (key === "publisher" || (value.trim() && (key === "journalName" || key === "volume" || key === "issue"))) {
+            currentMetadata.thesisInstitution = "";
+            currentMetadata.thesisDept = "";
+            currentMetadata.thesisDegree = "";
+          }
         }
         updatePreview();
       });
@@ -355,12 +381,18 @@
         return;
       }
       navigator.clipboard.writeText(text).then(() => {
-        const originalText = button.textContent;
+        if (!button.dataset.originalText) {
+          button.dataset.originalText = button.textContent;
+        }
+        if (button._copyTimer) {
+          clearTimeout(button._copyTimer);
+        }
         button.textContent = button.classList.contains("copy-btn") ? "복사됨!" : "인용 표기 복사됨!";
         button.classList.add("copied");
-        setTimeout(() => {
-          button.textContent = originalText;
+        button._copyTimer = setTimeout(() => {
+          button.textContent = button.dataset.originalText;
           button.classList.remove("copied");
+          button._copyTimer = null;
         }, 1500);
       }).catch((err) => {
         console.error("클립보드 복사 실패", err);
@@ -612,7 +644,8 @@
     const rendered = filename.renderFilename(
       currentMetadata || sampleMetadata,
       settings,
-      { filename: "citation.txt" }
+      { filename: "citation.txt" },
+      { maxBytes: popupByteLimit }
     );
     // renderFilename은 폴더 접두사와 확장자를 붙여 준다. 여기서는 파일명만 쓴다.
     const withoutFolder = rendered.split("/").pop() || "citation";
@@ -631,9 +664,13 @@
     if (!els.status) {
       return;
     }
+    if (statusTimer) {
+      clearTimeout(statusTimer);
+    }
     els.status.textContent = message;
-    setTimeout(() => {
+    statusTimer = setTimeout(() => {
       els.status.textContent = "저장됨";
+      statusTimer = null;
     }, 1600);
   }
 
@@ -790,8 +827,14 @@
         };
         if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
           chrome.storage.sync.set({ [CUSTOM_PRESETS_STORAGE_KEY]: customPresets }, () => {
+            if (chrome.runtime && chrome.runtime.lastError) {
+              delete customPresets[trimmed];
+              flashStatus("프리셋 저장 실패");
+              return;
+            }
             renderPresetSelectOptions();
             syncPresetSelect();
+            flashStatus("프리셋 저장됨");
           });
         } else {
           renderPresetSelectOptions();
@@ -809,9 +852,11 @@
           delete customPresets[customKey];
           if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.sync) {
             chrome.storage.sync.set({ [CUSTOM_PRESETS_STORAGE_KEY]: customPresets }, () => {
+              void (chrome.runtime && chrome.runtime.lastError);
               renderPresetSelectOptions();
               els.presetSelect.value = "custom";
               syncPresetSelect();
+              flashStatus("프리셋 삭제됨");
             });
           } else {
             renderPresetSelectOptions();

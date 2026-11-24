@@ -5,12 +5,17 @@
   const metadataModule = globalThis.PaperRenameMetadata;
   const filenameModule = globalThis.PaperRenameFilename;
 
-  const titleText = (document.title || "").toLowerCase();
+  function currentTitleText() {
+    return (document.title || "").toLowerCase();
+  }
   // 원문 뷰어/미리보기 창. KCI의 "원문 미리보기"는 ciSereArtiOrteView.kci, DBpia는 pdfView 등
   // 사이트마다 이름이 달라 넓게 잡는다. 뷰어 판정은 "부모(opener) 문서의 서지를 쓸지"에만 쓰인다.
-  const isViewerPage = /viewer/i.test(location.hostname) ||
-                       /viewer|originalView|popOriginal|viewOriginal|OrteView|PreView|pdfView|pdf_view|fileView|docView|streamdocs|ebook/i.test(location.pathname) ||
-                       /원문보기|원문\s*보기|원문\s*미리보기|미리\s*보기|original\s*view|pdf\s*view/i.test(titleText);
+  function checkIsViewerPage() {
+    const title = currentTitleText();
+    return /viewer/i.test(location.hostname) ||
+      /viewer|originalView|popOriginal|viewOriginal|OrteView|PreView|pdfView|pdf_view|fileView|docView|streamdocs|ebook/i.test(location.pathname) ||
+      /원문보기|원문\s*보기|원문\s*미리보기|미리\s*보기|original\s*view|pdf\s*view/i.test(title);
+  }
   // 쿼리 파라미터(sessionId=, returnUrl=/login 등)까지 검사하면 논문 상세 페이지까지
   // 차단되므로 경로(pathname)만 본다.
   // 지연 평가한다. 비밀번호 입력창 검사와 innerText 읽기는 강제 레이아웃을 유발하는데,
@@ -20,9 +25,10 @@
     if (loginPageCache !== null) {
       return loginPageCache;
     }
+    const title = currentTitleText();
     loginPageCache = /login|signin|oauth|authorize|register/i.test(location.pathname) ||
-      /^(로그인|인증|login|signin)$/i.test(titleText) ||
-      /(?:로그인\s*페이지|도서관\s*로그인|library\s*login)/i.test(titleText) ||
+      /^(로그인|인증|login|signin)$/i.test(title) ||
+      /(?:로그인\s*페이지|도서관\s*로그인|library\s*login)/i.test(title) ||
       // 비밀번호 입력창이 있어도 본문이 거의 없는(로그인 전용) 화면일 때만
       // 로그인 페이지로 본다. 논문 사이트는 헤더에 로그인 위젯을 두는 경우가 많다.
       (document.querySelector && document.querySelector('input[type="password"]') !== null &&
@@ -52,7 +58,7 @@
       // 원 주소를 남기지 않는 학교 프록시: 학술 DB 고유의 경로 모양으로 알아본다.
       Boolean(metadataModule.pathSignatureSource && metadataModule.pathSignatureSource(url)) ||
       // 같은 출처의 부모 창이 논문 페이지인 뷰어 팝업.
-      Boolean(isViewerPage && openerDocument());
+      Boolean(checkIsViewerPage() && openerDocument());
   }
 
   // 같은 출처라서 읽을 수 있는 부모(opener) 창의 문서. 뷰어 팝업에서 서지를 가져올 때 쓴다.
@@ -85,9 +91,10 @@
   const DOWNLOAD_SOURCE_PATTERN = /(?:pdf|download|down|file|fulltext|original|원문|다운로드|fnFile|fileDown|downloadFile)/i;
 
   let lastMetadata = null;
-  // 한 번의 클릭에서 pointerdown → click 순으로 두 번 발화하는 문제를 주방하는 debounce 간격
+  // 한 번의 클릭에서 pointerdown → click 순으로 두 번 발화하는 문제를 막는 debounce 간격
   const CONTEXT_SEND_DEBOUNCE_MS = 300;
   let lastContextSentAt = 0;
+  let lastSentDownloadUrl = "";
   let runtimeInvalidated = false;
 
   const DOWNLOAD_TEXT_PATTERN_EXTRA = /(?:\uc6d0\ubb38|\ubcf8\ubb38|\ub2e4\uc6b4\ub85c\ub4dc|\ub0b4\ub824\ubc1b\uae30|\ud30c\uc77c)/i;
@@ -261,7 +268,7 @@
 
       let extracted = metadataModule.extractFromDocument(docToExtract, urlToExtract);
       // 뷰어 팝업은 문서 자체에 서지가 없다(제목이 사이트 이름뿐). 부모 창의 논문 정보를 쓴다.
-      if (isViewerPage && !(extracted && extracted.titleMain && metadataModule.isUsableTitle(extracted.titleMain))) {
+      if (checkIsViewerPage() && !(extracted && extracted.titleMain && metadataModule.isUsableTitle(extracted.titleMain))) {
         const opener = openerDocument();
         if (opener) {
           const fromOpener = metadataModule.extractFromDocument(opener.doc, opener.url);
@@ -510,18 +517,20 @@
     if (!canUseRuntimeMessaging() || !isScholarlyPage()) {
       return;
     }
-    // debounce: pointerdown → click 연속 발화 시 중복 전송 방지
+    const downloadUrl = downloadUrlFromControl(control);
+    // debounce: pointerdown → click 연속 발화 시 중복 전송 방지.
+    // 단, pointerdown 시점에 비어 있던 downloadUrl이 click 시점에 동적으로 채워졌다면 갱신 전송한다.
     const now = Date.now();
-    if (now - lastContextSentAt < CONTEXT_SEND_DEBOUNCE_MS) {
+    if (now - lastContextSentAt < CONTEXT_SEND_DEBOUNCE_MS && (!downloadUrl || downloadUrl === lastSentDownloadUrl)) {
       return;
     }
-    lastContextSentAt = now;
-    const downloadUrl = downloadUrlFromControl(control);
     const container = nearbyContainer(control);
     const metadata = metadataFromControl(control, container);
     if (!hasUsefulMetadata(metadata)) {
       return;
     }
+    lastContextSentAt = now;
+    lastSentDownloadUrl = downloadUrl;
     const context = {
       metadata: Object.assign({}, metadata, {
         originalFilename: metadata.originalFilename || originalFilenameFromControl(control, downloadUrl)
@@ -538,7 +547,7 @@
   }
 
   function handlePossibleDownload(event) {
-    if (constants && typeof constants.isBlacklistedSite === "function" && constants.isBlacklistedSite(location.href)) {
+    if (constants && typeof constants.isBlacklistedSite === "function" && constants.isBlacklistedSite(pageUrl())) {
       return;
     }
     const control = safeClosest(event.target, "a, button, input, select, option, [role='button'], [tabindex], [onclick], [data-url], [data-href], [data-file], [class*='down'], [class*='file'], [class*='full']");
@@ -583,6 +592,41 @@
   // URLs are not tied to a specific school. Unknown proxy hosts require actual
   // scholarly metadata before any click listeners or context collection start.
   let listening = false;
+  let softNavWatching = false;
+
+  // 페이지를 새로 읽지 않고 주소만 바꾸는 사이트(SPA)에서도 지금 보이는 논문을 다시 담는다.
+  // 비학술 일반 웹페이지에는 타이머를 띄우지 않고, 학술 페이지로 활성화된 경우에만 감시한다.
+  function startSoftNavigationWatch() {
+    if (softNavWatching || typeof window === "undefined") return;
+    softNavWatching = true;
+    let lastHref = location.href;
+    let lastTitle = document.title;
+    const checkForSoftNavigation = () => {
+      if (location.href === lastHref && document.title === lastTitle) return;
+      lastHref = location.href;
+      lastTitle = document.title;
+      lastMetadata = null;
+      loginPageCache = null;
+      [300, 1500].forEach(delay => setTimeout(sendInitialContext, delay));
+    };
+    try {
+      if (window.navigation && typeof window.navigation.addEventListener === "function") {
+        window.navigation.addEventListener("navigatesuccess", checkForSoftNavigation);
+      }
+    } catch (_error) {}
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("popstate", checkForSoftNavigation);
+    }
+    if (window === window.top && typeof setInterval === "function" && typeof clearInterval === "function") {
+      let softChecks = 0;
+      const softTimer = setInterval(() => {
+        softChecks += 1;
+        if (softChecks > 120 || runtimeInvalidated) clearInterval(softTimer);
+        if (listening) checkForSoftNavigation();
+      }, 2000);
+    }
+  }
+
   function activate() {
     if (!isScholarlyPage() || isLoginPage()) return false;
     if (!listening) {
@@ -591,6 +635,7 @@
       document.addEventListener("click", handlePossibleDownload, true);
       document.addEventListener("change", handlePossibleDownload, true);
       document.addEventListener("keydown", handleKeyboard, true);
+      startSoftNavigationWatch();
     }
     return true;
   }
@@ -624,31 +669,4 @@
 
   if (activate()) getCurrentMetadata();
   [500, 1500, 4000].forEach(delay => setTimeout(sendInitialContext, delay));
-
-  // 페이지를 새로 읽지 않고 주소만 바꾸는 사이트(SPA)에서도 지금 보이는 논문을 다시 담는다.
-  // 학술 페이지에서만, 주소나 제목이 바뀌었을 때만 동작한다.
-  if (window === window.top) {
-    let lastHref = location.href;
-    let lastTitle = document.title;
-    const checkForSoftNavigation = () => {
-      if (location.href === lastHref && document.title === lastTitle) return;
-      lastHref = location.href;
-      lastTitle = document.title;
-      lastMetadata = null;
-      loginPageCache = null;
-      [300, 1500].forEach(delay => setTimeout(sendInitialContext, delay));
-    };
-    try {
-      if (window.navigation && typeof window.navigation.addEventListener === "function") {
-        window.navigation.addEventListener("navigatesuccess", checkForSoftNavigation);
-      }
-    } catch (_error) {}
-    window.addEventListener("popstate", checkForSoftNavigation);
-    let softChecks = 0;
-    const softTimer = setInterval(() => {
-      softChecks += 1;
-      if (softChecks > 120 || runtimeInvalidated) clearInterval(softTimer);
-      if (listening) checkForSoftNavigation();
-    }, 2000);
-  }
 })();
