@@ -13,7 +13,7 @@ import re
 import sys
 import zipfile
 
-ALWAYS_INCLUDE = ["LICENSE"]  # GPL 배포 조건상 라이선스 전문을 함께 담는다
+ALWAYS_INCLUDE = ["LICENSE"]  # MIT 배포 조건상 라이선스 전문을 함께 담는다
 EXTERNAL = re.compile(r"^(?:https?:|data:|//|#)")
 
 

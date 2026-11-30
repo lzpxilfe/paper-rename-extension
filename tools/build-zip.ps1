@@ -54,7 +54,7 @@ foreach ($html in @($files | Where-Object { $_ -like "*.html" })) {
   }
 }
 
-# GPL 배포 조건상 라이선스 전문을 함께 담는다
+# MIT 배포 조건상 라이선스 전문을 함께 담는다
 if (Test-Path (Join-Path $root "LICENSE")) { [void]$files.Add("LICENSE") }
 
 $missing = @($files | Where-Object { -not (Test-Path (Join-Path $root ($_ -replace '/', [IO.Path]::DirectorySeparatorChar))) })
