@@ -129,15 +129,15 @@ Expand a chapter to find a control in the 140-step guide. When trying folder ope
 </details>
 
 <details>
-<summary><b>05　Heritage reports</b> · 45–50</summary>
+<summary><b>05　Report</b> · 45–50</summary>
 
-45. **Report tab** — This record comes from the National Research Institute of Cultural Heritage. Check the title, publisher and year in Report.
+45. **Report tab** — Open the extension on a report’s details page and select the Report tab. Check the title, publisher and year against the original report.
 
 46. **Rename reports** — This switch controls report downloads. Avoid having an older report extension rename the same download.
 
 47. **By publisher** — By publisher puts the institution first. Your paper format stays unchanged.
 
-48. **Report filename** — This preview uses the institution, year and title read from the live report page. It shows the proposed name before saving.
+48. **Report filename** — Under Download name, check that the publisher, year and title appear in the order you want.
 
 49. **Copy the report name** — Copy the proposed filename for a separate download dialog or a catalog.
 
