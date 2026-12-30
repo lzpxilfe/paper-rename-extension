@@ -4,15 +4,15 @@
 
 Follow real downloads from KCI and arXiv, then practice with filenames, citations and folders. The screenshots show the 1.0.0 development build. Names and menus may differ in your installed version.
 
-## Try the interactive tutorial
+**[Start the interactive tutorial](https://lzpxilfe.github.io/paper-rename-extension/#en/1)** · [Set up arXiv](https://lzpxilfe.github.io/paper-rename-extension/#en/10) · [Edit a format](https://lzpxilfe.github.io/paper-rename-extension/#en/65) · [Organize PDFs](https://lzpxilfe.github.io/paper-rename-extension/#en/91)
 
-1. Open [tutorial.html](tutorial.html) and click **Download raw file** on GitHub. You can also right-click the [raw HTML file](https://raw.githubusercontent.com/lzpxilfe/paper-rename-extension/main/docs/tutorial/tutorial.html) and choose **Save link as**.
-2. Open the saved file in Chrome. It works offline with no extension installed.
-3. Click the highlighted area to advance, search for a control, or use the arrow keys. Switch between English and Korean without losing your place.
+Open the guide in your browser without downloading a file or installing the extension. Click the highlighted control to advance, search by name, or use the arrow keys. Switch languages without losing your place.
+
+[![The Format selector highlighted in the paper popup](preview-en.png)](https://lzpxilfe.github.io/paper-rename-extension/#en/5)
 
 The tutorial uses captured screens. Exploring them leaves your files and browser settings unchanged.
 
-![The Format selector highlighted in the paper popup](preview-en.png)
+For offline use, open [tutorial.html](tutorial.html), click **Download raw file** on GitHub and open the saved file in Chrome.
 
 ## Read the guide on GitHub
 

@@ -4,15 +4,15 @@
 
 실제 KCI와 arXiv에서 받은 논문으로 파일명을 바꾸는 과정을 따라가세요. 1.0.0 개발 버전의 화면을 사용했습니다. 설치한 버전에 따라 이름과 메뉴가 다를 수 있습니다.
 
-## 버튼을 눌러 따라가기
+**[튜토리얼 바로 시작](https://lzpxilfe.github.io/paper-rename-extension/#ko/1)** · [arXiv 설정](https://lzpxilfe.github.io/paper-rename-extension/#ko/10) · [양식 편집](https://lzpxilfe.github.io/paper-rename-extension/#ko/65) · [폴더 정리](https://lzpxilfe.github.io/paper-rename-extension/#ko/91)
 
-1. [tutorial.html](tutorial.html)을 열고 GitHub의 **Download raw file**을 누르세요. 또는 [HTML 원본](https://raw.githubusercontent.com/lzpxilfe/paper-rename-extension/main/docs/tutorial/tutorial.html)을 마우스 오른쪽 버튼으로 눌러 **링크를 다른 이름으로 저장**하세요.
-2. 저장한 파일을 Chrome에서 여세요. 화면과 설명이 한 파일에 들어 있어 인터넷 연결이나 확장 프로그램 설치 없이도 사용할 수 있습니다.
-3. 밝게 표시된 곳을 누르면 다음 단계로 이동합니다. 버튼 이름으로 검색하거나 방향키로 이동하세요. 한국어와 영어를 바꿔도 보던 단계가 유지됩니다.
+설치나 다운로드 없이 브라우저에서 바로 따라 해 보세요. 밝게 표시된 버튼을 누르면 다음 단계로 이동합니다. 버튼 이름으로 검색하거나 방향키로 이동할 수 있습니다. 언어를 바꿔도 보던 단계가 유지됩니다.
 
-튜토리얼은 캡처한 화면으로 진행합니다. 실제 파일과 브라우저 설정은 바뀌지 않습니다.
+[![논문 팝업에서 양식 선택 메뉴만 밝게 표시한 화면](preview-ko.png)](https://lzpxilfe.github.io/paper-rename-extension/#ko/5)
 
-![논문 팝업에서 양식 선택 메뉴만 밝게 표시한 화면](preview-ko.png)
+튜토리얼은 캡처한 화면으로 진행합니다. 실제 파일이나 브라우저 설정은 바뀌지 않습니다.
+
+오프라인에서 보려면 [tutorial.html](tutorial.html)을 열고 GitHub의 **Download raw file**을 누른 뒤 저장한 파일을 Chrome에서 여세요.
 
 ## GitHub에서 읽기
 
