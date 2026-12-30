@@ -2,6 +2,8 @@
 
 # Paper Rename Extension
 
+**[Explore the interactive tutorial](docs/tutorial/README.md)** · Follow a KCI or arXiv download, edit a filename format and organize existing PDFs.
+
 Save papers, theses, and reports with filenames you can recognize later. This Chrome extension reads the publication details on the page and uses your chosen citation format when you download a PDF.
 
 | Site filename | Example after download                                                                                       |
