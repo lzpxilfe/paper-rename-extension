@@ -4,11 +4,13 @@
 
 Follow real downloads from KCI and arXiv, then practice with filenames, citations and folders. The screenshots show the 1.0.0 development build. Names and menus may differ in your installed version.
 
-**[Start the interactive tutorial](https://lzpxilfe.github.io/paper-rename-extension/#en/1)** · [Set up arXiv](https://lzpxilfe.github.io/paper-rename-extension/#en/10) · [Edit a format](https://lzpxilfe.github.io/paper-rename-extension/#en/65) · [Organize PDFs](https://lzpxilfe.github.io/paper-rename-extension/#en/91)
+**[KCI in five steps](https://lzpxilfe.github.io/paper-rename-extension/#en/kci/1)** · [Set up arXiv](https://lzpxilfe.github.io/paper-rename-extension/#en/arxiv/1) · [Edit a format](https://lzpxilfe.github.io/paper-rename-extension/#en/65) · [Organize PDFs](https://lzpxilfe.github.io/paper-rename-extension/#en/folder/1)
 
-Open the guide in your browser without downloading a file or installing the extension. Click the highlighted control to advance, search by name, or use the arrow keys. Switch languages without losing your place.
+Choose a task in **Quick tours**, including [copying and exporting citations](https://lzpxilfe.github.io/paper-rename-extension/#en/cite/1). No installation or download is needed. Click the highlighted area or use the arrow keys to advance. Select Zoom to see the full screenshot.
 
-[![The Format selector highlighted in the paper popup](preview-en.png)](https://lzpxilfe.github.io/paper-rename-extension/#en/5)
+[Browse all 140 steps](https://lzpxilfe.github.io/paper-rename-extension/#en/1) for individual controls. Search works in both modes. Switch languages without losing your place.
+
+[![The Format selector highlighted in the paper popup](preview-en.png)](https://lzpxilfe.github.io/paper-rename-extension/#en/kci/2)
 
 The tutorial uses captured screens. Exploring them leaves your files and browser settings unchanged.
 

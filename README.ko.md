@@ -2,7 +2,7 @@
 
 # Paper Rename Extension
 
-**[튜토리얼 바로 시작](https://lzpxilfe.github.io/paper-rename-extension/#ko/1)** · [버튼별 설명과 오프라인 버전](docs/tutorial/README.ko.md)
+**[튜토리얼 바로 시작](https://lzpxilfe.github.io/paper-rename-extension/#ko/kci/1)** · [버튼별 설명과 오프라인 버전](docs/tutorial/README.ko.md)
 
 논문·학위논문·보고서를 나중에 쉽게 찾을 수 있는 이름으로 저장하는 Chrome 확장 프로그램입니다. PDF를 받을 때 페이지에서 서지를 읽어 선택한 인용 양식에 맞춰 파일명을 지정합니다.
 

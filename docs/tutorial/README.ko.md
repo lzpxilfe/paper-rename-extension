@@ -4,11 +4,13 @@
 
 실제 KCI와 arXiv에서 받은 논문으로 파일명을 바꾸는 과정을 따라가세요. 1.0.0 개발 버전의 화면을 사용했습니다. 설치한 버전에 따라 이름과 메뉴가 다를 수 있습니다.
 
-**[튜토리얼 바로 시작](https://lzpxilfe.github.io/paper-rename-extension/#ko/1)** · [arXiv 설정](https://lzpxilfe.github.io/paper-rename-extension/#ko/10) · [양식 편집](https://lzpxilfe.github.io/paper-rename-extension/#ko/65) · [폴더 정리](https://lzpxilfe.github.io/paper-rename-extension/#ko/91)
+**[KCI 5단계 체험](https://lzpxilfe.github.io/paper-rename-extension/#ko/kci/1)** · [arXiv 설정](https://lzpxilfe.github.io/paper-rename-extension/#ko/arxiv/1) · [양식 편집](https://lzpxilfe.github.io/paper-rename-extension/#ko/65) · [폴더 정리](https://lzpxilfe.github.io/paper-rename-extension/#ko/folder/1)
 
-설치나 다운로드 없이 브라우저에서 바로 따라 해 보세요. 밝게 표시된 버튼을 누르면 다음 단계로 이동합니다. 버튼 이름으로 검색하거나 방향키로 이동할 수 있습니다. 언어를 바꿔도 보던 단계가 유지됩니다.
+설치 없이 **빠른 체험**에서 원하는 작업을 고르세요. [인용문 복사와 서지 내보내기](https://lzpxilfe.github.io/paper-rename-extension/#ko/cite/1)도 연습할 수 있습니다. 밝은 곳을 누르거나 방향키로 이동하세요. 화면이 작으면 확대 버튼을 누르세요.
 
-[![논문 팝업에서 양식 선택 메뉴만 밝게 표시한 화면](preview-ko.png)](https://lzpxilfe.github.io/paper-rename-extension/#ko/5)
+[전체 140단계](https://lzpxilfe.github.io/paper-rename-extension/#ko/1)에서 버튼별 설명을 찾을 수 있습니다. 검색은 두 모드에서 모두 작동하며, 언어를 바꿔도 보던 단계가 유지됩니다.
+
+[![논문 팝업에서 양식 선택 메뉴만 밝게 표시한 화면](preview-ko.png)](https://lzpxilfe.github.io/paper-rename-extension/#ko/kci/2)
 
 튜토리얼은 캡처한 화면으로 진행합니다. 실제 파일이나 브라우저 설정은 바뀌지 않습니다.
 

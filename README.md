@@ -2,7 +2,7 @@
 
 # Paper Rename Extension
 
-**[Start the interactive tutorial](https://lzpxilfe.github.io/paper-rename-extension/#en/1)** · [Control guide and offline version](docs/tutorial/README.md)
+**[Start the interactive tutorial](https://lzpxilfe.github.io/paper-rename-extension/#en/kci/1)** · [Control guide and offline version](docs/tutorial/README.md)
 
 Save papers, theses, and reports with filenames you can recognize later. This Chrome extension reads the publication details on the page and uses your chosen citation format when you download a PDF.
 
